@@ -3,16 +3,18 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Stub HTTP responses for ``URLSession`` tests.
+/// Stub HTTP responses for ``URLSession`` tests, keyed by URL path so suites
+/// can run without sharing one global status/body.
 final class StubURLProtocol: URLProtocol, @unchecked Sendable {
   private struct Stub {
     var statusCode: Int
     var body: Data
+    var headerFields: [String: String]
   }
 
   private static let lock = NSLock()
 
-  private nonisolated(unsafe) static var stub = Stub(statusCode: 200, body: Data())
+  private nonisolated(unsafe) static var responses: [String: Stub] = [:]
 
   override class func canInit(with _: URLRequest) -> Bool {
     true
@@ -23,23 +25,39 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
   }
 
   override func startLoading() {
-    let stub = Self.lock.withLock { Self.stub }
+    let path = request.url?.path ?? ""
+    let stub = Self.lock.withLock { Self.responses[path] }
+
+    let statusCode = stub?.statusCode ?? 200
+    let body = stub?.body ?? Data()
+    let headerFields = stub?.headerFields ?? ["Content-Type": "application/json"]
 
     let response = HTTPURLResponse(
       url: request.url!,
-      statusCode: stub.statusCode,
+      statusCode: statusCode,
       httpVersion: "HTTP/1.1",
-      headerFields: ["Content-Type": "application/json"]
+      headerFields: headerFields
     )!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: stub.body)
+    client?.urlProtocol(self, didLoad: body)
     client?.urlProtocolDidFinishLoading(self)
   }
 
   override func stopLoading() {}
 
-  static func setResponse(statusCode: Int, body: Data = Data()) {
-    lock.withLock { stub = Stub(statusCode: statusCode, body: body) }
+  static func setResponse(
+    path: String,
+    statusCode: Int,
+    body: Data = Data(),
+    headerFields: [String: String] = ["Content-Type": "application/json"]
+  ) {
+    lock.withLock {
+      responses[path] = Stub(
+        statusCode: statusCode,
+        body: body,
+        headerFields: headerFields
+      )
+    }
   }
 }
 
