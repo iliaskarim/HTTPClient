@@ -32,9 +32,7 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
   }
 
   override func startLoading() {
-    Self.lock.lock()
-    let stub = Self.stub
-    Self.lock.unlock()
+    let stub = Self.lock.withLock { Self.stub }
 
     let response = HTTPURLResponse(
       url: request.url!,
@@ -50,9 +48,7 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
   override func stopLoading() {}
 
   static func setResponse(statusCode: Int, body: Data = Data()) {
-    lock.lock()
-    stub = Stub(statusCode: statusCode, body: body)
-    lock.unlock()
+    lock.withLock { stub = Stub(statusCode: statusCode, body: body) }
   }
 }
 
