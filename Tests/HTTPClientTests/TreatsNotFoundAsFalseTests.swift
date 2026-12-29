@@ -6,23 +6,15 @@ import Testing
 @testable import HTTPClient
 
 private struct VoidEndpoint: ComponentEndpoint {
-  var urlHost: String {
-    "example.com"
-  }
+  let urlHost = "example.com"
 
-  var urlPath: String {
-    "/resource"
-  }
+  let urlPath = "/resource"
 }
 
 private struct ExistenceEndpoint: ComponentEndpoint, TreatsNotFoundAsFalse {
-  var urlHost: String {
-    "example.com"
-  }
+  let urlHost = "example.com"
 
-  var urlPath: String {
-    "/resource"
-  }
+  let urlPath = "/resource"
 }
 
 private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
