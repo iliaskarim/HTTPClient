@@ -14,11 +14,14 @@ private struct ExistenceEndpoint: Endpoint, TreatsNotFoundAsFalse {
 }
 
 private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
-  nonisolated(unsafe) static var statusCode = 200
-
-  nonisolated(unsafe) static var body = Data()
+  private struct Stub {
+    var statusCode: Int
+    var body: Data
+  }
 
   private static let lock = NSLock()
+
+  private nonisolated(unsafe) static var stub = Stub(statusCode: 200, body: Data())
 
   override class func canInit(with _: URLRequest) -> Bool {
     true
@@ -29,21 +32,18 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
   }
 
   override func startLoading() {
-    let statusCode: Int
-    let body: Data
     Self.lock.lock()
-    statusCode = Self.statusCode
-    body = Self.body
+    let stub = Self.stub
     Self.lock.unlock()
 
     let response = HTTPURLResponse(
       url: request.url!,
-      statusCode: statusCode,
+      statusCode: stub.statusCode,
       httpVersion: "HTTP/1.1",
       headerFields: ["Content-Type": "application/json"]
     )!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: body)
+    client?.urlProtocol(self, didLoad: stub.body)
     client?.urlProtocolDidFinishLoading(self)
   }
 
@@ -51,8 +51,7 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
 
   static func setResponse(statusCode: Int, body: Data = Data()) {
     lock.lock()
-    self.statusCode = statusCode
-    self.body = body
+    stub = Stub(statusCode: statusCode, body: body)
     lock.unlock()
   }
 }
