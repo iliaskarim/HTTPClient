@@ -61,10 +61,12 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
   }
 }
 
-private func stubSession() -> URLSession {
-  let configuration = URLSessionConfiguration.ephemeral
-  configuration.protocolClasses = [StubURLProtocol.self]
-  return URLSession(configuration: configuration)
+private extension URLSession {
+  static var stub: URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubURLProtocol.self]
+    return .init(configuration: configuration)
+  }
 }
 
 @Suite(.serialized)
@@ -72,14 +74,14 @@ struct TreatsNotFoundAsFalseTests {
   @Test
   func treatsNotFoundAsFalseReturnsTrueOn2xx() async throws {
     StubURLProtocol.setResponse(statusCode: 204)
-    let exists = try await ExistenceEndpoint().response(using: stubSession())
+    let exists = try await ExistenceEndpoint().response(using: .stub)
     #expect(exists)
   }
 
   @Test
   func treatsNotFoundAsFalseReturnsFalseOn404() async throws {
     StubURLProtocol.setResponse(statusCode: 404)
-    let exists = try await ExistenceEndpoint().response(using: stubSession())
+    let exists = try await ExistenceEndpoint().response(using: .stub)
     #expect(!exists)
   }
 
@@ -87,7 +89,7 @@ struct TreatsNotFoundAsFalseTests {
   func treatsNotFoundAsFalseThrowsOnOtherClientError() async {
     StubURLProtocol.setResponse(statusCode: 403)
     await #expect(throws: HTTPError<HTTPErrorPayload>.self) {
-      _ = try await ExistenceEndpoint().response(using: stubSession())
+      _ = try await ExistenceEndpoint().response(using: .stub)
     }
   }
 
@@ -95,7 +97,7 @@ struct TreatsNotFoundAsFalseTests {
   func voidResponseThrowsOn404() async {
     StubURLProtocol.setResponse(statusCode: 404)
     await #expect(throws: HTTPError<HTTPErrorPayload>.self) {
-      try await VoidEndpoint().response(using: stubSession())
+      try await VoidEndpoint().response(using: .stub)
     }
   }
 
@@ -103,7 +105,7 @@ struct TreatsNotFoundAsFalseTests {
   func treatsNotFoundAsFalsePreservesHTTPErrorStatusCode() async {
     StubURLProtocol.setResponse(statusCode: 500)
     do {
-      _ = try await ExistenceEndpoint().response(using: stubSession())
+      _ = try await ExistenceEndpoint().response(using: .stub)
       Issue.record("Expected HTTPError")
     } catch let error as HTTPError<HTTPErrorPayload> {
       #expect(error.statusCode == 500)
