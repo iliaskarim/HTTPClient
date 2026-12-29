@@ -1,6 +1,8 @@
+import Foundation
+
 /// Default `{ "error", "message" }` JSON body used when an endpoint does not
 /// declare a custom ``Endpoint/FailurePayload``.
-public struct HTTPErrorPayload: Decodable, Sendable {
+public struct HTTPErrorPayload: Decodable, LocalizedError, Sendable {
   private enum CodingKeys: String, CodingKey {
     case code = "error"
 
@@ -13,4 +15,9 @@ public struct HTTPErrorPayload: Decodable, Sendable {
 
   /// The human-readable error message from the server.
   public let message: String
+
+  /// The payload's ``message``.
+  public var errorDescription: String? {
+    message
+  }
 }

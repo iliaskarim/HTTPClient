@@ -59,6 +59,59 @@ func testOmittedFailurePayloadUsesHTTPErrorPayload() throws {
 }
 
 @Test
+func testDefaultPayloadLocalizedDescriptionUsesMessage() throws {
+  let json = Data("""
+  {
+    "error": "invalid_request",
+    "message": "Validation Failed"
+  }
+  """.utf8)
+
+  let payload = try JSONDecoder().decode(HTTPErrorPayload.self, from: json)
+  let error = HTTPError(payload: payload, statusCode: 422)
+
+  #expect(payload.errorDescription == "Validation Failed")
+  #expect(error.errorDescription == "Validation Failed")
+  #expect((error as Error).localizedDescription == "Validation Failed")
+}
+
+@Test
+func testNilPayloadLocalizedDescriptionFallsBackToStatus() {
+  let error = HTTPError<HTTPErrorPayload>(payload: nil, statusCode: 404)
+
+  #expect(error.errorDescription == "HTTP 404")
+  #expect((error as Error).localizedDescription == "HTTP 404")
+}
+
+@Test
+func testCustomLocalizedErrorPayloadUsesItsDescription() {
+  let payload = LocalizedCustomFailure(detail: "name is too short")
+  let error = HTTPError(payload: payload, statusCode: 422)
+
+  #expect(error.errorDescription == "name is too short")
+  #expect((error as Error).localizedDescription == "name is too short")
+}
+
+@Test
+func testCustomPayloadWithoutLocalizedErrorFallsBackToStatus() {
+  let payload = CustomFailure(detail: "name is too short")
+  let error = HTTPError(payload: payload, statusCode: 422)
+
+  #expect(error.errorDescription == "HTTP 422")
+  #expect((error as Error).localizedDescription == "HTTP 422")
+}
+
+@Test
+func testLocalizedErrorPayloadWithNilDescriptionFallsBackToStatus() {
+  let payload = NilDescriptionFailure()
+  let error = HTTPError(payload: payload, statusCode: 500)
+
+  #expect(payload.errorDescription == nil)
+  #expect(error.errorDescription == "HTTP 500")
+  #expect((error as Error).localizedDescription == "HTTP 500")
+}
+
+@Test
 func testFailurePayloadTypealiasOverridesDefault() throws {
   let url = try #require(URL(string: "https://api.github.com/repos/a/b"))
   let endpoint = CustomFailureEndpoint(url: url)
@@ -90,6 +143,20 @@ private struct PlainEndpoint: Endpoint {
 
 private struct CustomFailure: Decodable, Sendable {
   var detail: String
+}
+
+private struct LocalizedCustomFailure: Decodable, LocalizedError, Sendable {
+  var detail: String
+
+  var errorDescription: String? {
+    detail
+  }
+}
+
+private struct NilDescriptionFailure: Decodable, LocalizedError, Sendable {
+  var errorDescription: String? {
+    nil
+  }
 }
 
 private struct CustomFailureEndpoint: Endpoint {
