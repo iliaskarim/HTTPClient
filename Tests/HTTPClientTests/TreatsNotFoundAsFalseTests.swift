@@ -5,16 +5,12 @@ import FoundationNetworking
 import Testing
 @testable import HTTPClient
 
-private struct VoidEndpoint: ComponentEndpoint {
-  let urlHost = "example.com"
-
-  let urlPath = "/resource"
+private struct VoidEndpoint: Endpoint {
+  let url = URL(string: "https://example.com/resource")!
 }
 
-private struct ExistenceEndpoint: ComponentEndpoint, TreatsNotFoundAsFalse {
-  let urlHost = "example.com"
-
-  let urlPath = "/resource"
+private struct ExistenceEndpoint: Endpoint, TreatsNotFoundAsFalse {
+  let url = URL(string: "https://example.com/resource")!
 }
 
 private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
