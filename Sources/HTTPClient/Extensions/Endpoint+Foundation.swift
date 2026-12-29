@@ -88,13 +88,6 @@ public extension TreatsNotFoundAsFalse {
       throw error
     }
   }
-
-  /// The inherited Void ``Endpoint/response(using:bearerToken:)`` is
-  /// unavailable so a discarded result cannot throw on 404.
-  @available(*, unavailable, message: "Assign the Bool result of response().")
-  func response(using _: URLSession = .shared, bearerToken _: String? = nil) async throws {
-    fatalError()
-  }
 }
 
 private extension Endpoint {

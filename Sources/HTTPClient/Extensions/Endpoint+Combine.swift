@@ -117,16 +117,6 @@ public extension TreatsNotFoundAsFalse {
     }
     .eraseToAnyPublisher()
   }
-
-  /// The inherited Void ``Endpoint/responsePublisher(using:bearerToken:)`` is
-  /// unavailable so a discarded publisher cannot throw on 404.
-  @available(*, unavailable, message: "Assign the Bool publisher result.")
-  func responsePublisher(
-    using _: URLSession = .shared,
-    bearerToken _: String? = nil
-  ) -> AnyPublisher<Void, Error> {
-    fatalError()
-  }
 }
 
 private extension Endpoint {
