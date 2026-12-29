@@ -76,7 +76,7 @@ private func stubSession() -> URLSession {
 }
 
 @Suite(.serialized)
-struct NotFoundResponseTests {
+struct TreatsNotFoundAsFalseTests {
   @Test
   func treatsNotFoundAsFalseReturnsTrueOn2xx() async throws {
     StubURLProtocol.setResponse(statusCode: 204)
