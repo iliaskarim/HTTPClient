@@ -20,7 +20,35 @@ public extension Endpoint where Response: Decodable {
   ///   transport failures, a decoding error if the response body cannot be
   ///   decoded as the expected type, or any error thrown from ``httpBody()``.
   func response(using session: URLSession = .shared, bearerToken: String? = nil) async throws -> Response {
-    try await decoder.decode(Response.self, from: responseData(using: session, bearerToken: bearerToken))
+    try await httpResponse(using: session, bearerToken: bearerToken).0
+  }
+
+  /// Execute the request and return the decoded body together with the HTTP
+  /// URL response.
+  ///
+  /// Same 2xx path as ``response(using:bearerToken:)``. Non-2xx throws
+  /// ``HTTPError``. Read header fields with Foundation's case-insensitive
+  /// ``HTTPURLResponse/value(forHTTPHeaderField:)`` (iOS 13 / macOS 10.15,
+  /// and Linux).
+  ///
+  /// - Parameters:
+  ///   - session: The ``URLSession`` to use for the request. Defaults to the
+  ///     shared session.
+  ///   - bearerToken: An optional bearer token for the `Authorization`
+  ///     header.
+  /// - Returns: The decoded body and the ``HTTPURLResponse``.
+  /// - Throws: ``HTTPError`` if the status code is non-2xx, ``URLError`` for
+  ///   transport failures, a decoding error if the response body cannot be
+  ///   decoded as the expected type, or any error thrown from ``httpBody()``.
+  func httpResponse(
+    using session: URLSession = .shared,
+    bearerToken: String? = nil
+  ) async throws -> (Response, HTTPURLResponse) {
+    let (data, httpResponse) = try await responseDataAndHTTPURLResponse(
+      using: session,
+      bearerToken: bearerToken
+    )
+    return try (decoder.decode(Response.self, from: data), httpResponse)
   }
 }
 
@@ -36,7 +64,32 @@ public extension Endpoint where Response == Data {
   /// - Throws: ``HTTPError`` if the status code is non-2xx, ``URLError`` for
   ///   transport failures, or any error thrown from ``httpBody()``.
   func response(using session: URLSession = .shared, bearerToken: String? = nil) async throws -> Data {
-    try await responseData(using: session, bearerToken: bearerToken)
+    try await httpResponse(using: session, bearerToken: bearerToken).0
+  }
+
+  /// Execute the request and return the raw body together with the HTTP URL
+  /// response.
+  ///
+  /// Read header fields with Foundation's case-insensitive
+  /// ``HTTPURLResponse/value(forHTTPHeaderField:)`` (iOS 13 / macOS 10.15,
+  /// and Linux).
+  ///
+  /// - Parameters:
+  ///   - session: The ``URLSession`` to use for the request. Defaults to the
+  ///     shared session.
+  ///   - bearerToken: An optional bearer token for the `Authorization`
+  ///     header.
+  /// - Returns: The response body data and the ``HTTPURLResponse``.
+  /// - Throws: ``HTTPError`` if the status code is non-2xx, ``URLError`` for
+  ///   transport failures, or any error thrown from ``httpBody()``.
+  func httpResponse(
+    using session: URLSession = .shared,
+    bearerToken: String? = nil
+  ) async throws -> (Data, HTTPURLResponse) {
+    try await responseDataAndHTTPURLResponse(
+      using: session,
+      bearerToken: bearerToken
+    )
   }
 }
 
@@ -54,7 +107,32 @@ public extension Endpoint where Response == Void {
   /// - Throws: ``HTTPError`` if the status code is non-2xx, ``URLError`` for
   ///   transport failures, or any error thrown from ``httpBody()``.
   func response(using session: URLSession = .shared, bearerToken: String? = nil) async throws {
-    _ = try await responseData(using: session, bearerToken: bearerToken)
+    _ = try await httpResponse(using: session, bearerToken: bearerToken)
+  }
+
+  /// Execute the request and return the HTTP URL response.
+  ///
+  /// Read header fields with Foundation's case-insensitive
+  /// ``HTTPURLResponse/value(forHTTPHeaderField:)`` (iOS 13 / macOS 10.15,
+  /// and Linux).
+  ///
+  /// - Parameters:
+  ///   - session: The ``URLSession`` to use for the request. Defaults to the
+  ///     shared session.
+  ///   - bearerToken: An optional bearer token for the `Authorization`
+  ///     header.
+  /// - Returns: An empty body and the ``HTTPURLResponse``.
+  /// - Throws: ``HTTPError`` if the status code is non-2xx, ``URLError`` for
+  ///   transport failures, or any error thrown from ``httpBody()``.
+  func httpResponse(
+    using session: URLSession = .shared,
+    bearerToken: String? = nil
+  ) async throws -> (Void, HTTPURLResponse) {
+    let (_, httpResponse) = try await responseDataAndHTTPURLResponse(
+      using: session,
+      bearerToken: bearerToken
+    )
+    return ((), httpResponse)
   }
 }
 
@@ -91,31 +169,21 @@ public extension TreatsNotFoundAsFalse {
 }
 
 private extension Endpoint {
-  /// Execute the request and return the raw response data.
-  ///
-  /// Builds and logs the request, logs and validates the HTTP response, and
-  /// propagates errors.
-  ///
-  /// - Parameters:
-  ///   - session: The ``URLSession`` to use for the request. Defaults to the
-  ///     shared session.
-  ///   - bearerToken: An optional bearer token for the `Authorization`
-  ///     header.
-  /// - Returns: The raw response body data.
-  /// - Throws: ``HTTPError`` if the status code is non-2xx, ``URLError`` for
-  ///   transport failures, or any error thrown from ``httpBody()``.
-  @discardableResult
-  func responseData(using session: URLSession = .shared, bearerToken: String? = nil) async throws -> Data {
+  /// Ordinary execute path: 404 is an ``HTTPError``.
+  func responseDataAndHTTPURLResponse(
+    using session: URLSession,
+    bearerToken: String?
+  ) async throws -> (Data, HTTPURLResponse) {
     let request = try request(bearerToken: bearerToken)
     do {
       let (data, response) = try await session.data(for: request)
-      try handleResponse(
+      let httpResponse = try handleResponse(
         data: data,
         response: response,
         request: request,
         treatingNotFoundAsSuccess: false
       )
-      return data
+      return (data, httpResponse)
     } catch {
       Logger.shared.logError(error)
       throw error

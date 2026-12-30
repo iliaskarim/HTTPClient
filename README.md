@@ -7,6 +7,7 @@ A lightweight Swift package providing a generic, protocol-driven HTTP client. It
 * Define endpoints by conforming to `Endpoint` with a finished `URL`.
 * Conform to `ComponentEndpoint` when the URL should be assembled from host, path, port, query, and scheme.
 * Conform to `TreatsNotFoundAsFalse` on Void endpoints so `response()` returns `true` on 2xx and `false` on 404.
+* Call `httpResponse()` for the decoded body and `HTTPURLResponse`, then read headers with `value(forHTTPHeaderField:)`.
 * Automatic construction of `URLRequest` from endpoint properties.
 * Async/await support for executing requests on Apple platforms and Linux.
 * Combine publisher support for executing requests on Apple platforms.
@@ -109,6 +110,13 @@ struct HeadUserEndpoint: ComponentEndpoint, TreatsNotFoundAsFalse {
 }
 
 let exists = try await HeadUserEndpoint(userID: 42).response()
+```
+
+When the caller needs response headers, use `httpResponse()`. `response()` is unchanged. Look up fields with Foundation's case-insensitive `HTTPURLResponse.value(forHTTPHeaderField:)`:
+
+```swift
+let (items, response) = try await NotificationsEndpoint().httpResponse()
+let link = response.value(forHTTPHeaderField: "Link")
 ```
 
 Combine:
