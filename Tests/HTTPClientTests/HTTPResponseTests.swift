@@ -36,11 +36,26 @@ struct HTTPResponseTests {
       ]
     )
 
-    let response = try await PageEndpoint().httpResponse(using: .stub)
+    let (page, response) = try await PageEndpoint().httpResponse(using: .stub)
 
-    #expect(response.body.items == [1])
-    #expect(response.httpHeaderFields["Link"] == link)
-    #expect(response.httpHeaderFields["X-Poll-Interval"] == "60")
+    #expect(page.items == [1])
+    #expect(response.value(forHTTPHeaderField: "Link") == link)
+    #expect(response.value(forHTTPHeaderField: "X-Poll-Interval") == "60")
+  }
+
+  @Test
+  func httpResponseHeaderLookupIsCaseInsensitive() async throws {
+    let link = "<https://example.com/notifications?page=2>; rel=\"next\""
+    StubURLProtocol.setResponse(
+      path: "/notifications",
+      statusCode: 200,
+      body: Data(#"{"items":[1]}"#.utf8),
+      headerFields: ["link": link]
+    )
+
+    let (_, response) = try await PageEndpoint().httpResponse(using: .stub)
+
+    #expect(response.value(forHTTPHeaderField: "Link") == link)
   }
 
   @Test

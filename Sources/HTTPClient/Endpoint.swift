@@ -10,7 +10,8 @@ import Foundation
 /// For existence checks and idempotent deletes that treat HTTP 404 as a
 /// successful `false`, conform to ``TreatsNotFoundAsFalse``. To also read
 /// response header fields (for example `Link`), call
-/// ``httpResponse(using:bearerToken:)``, which returns ``HTTPResponse``.
+/// ``httpResponse(using:bearerToken:)``, which returns the decoded body and
+/// the ``HTTPURLResponse``.
 ///
 /// When ``Request`` is ``Encodable``, default ``httpBody()``, ``httpMethod``,
 /// and ``httpHeaderFields`` encode JSON and use POST; when ``Request`` is

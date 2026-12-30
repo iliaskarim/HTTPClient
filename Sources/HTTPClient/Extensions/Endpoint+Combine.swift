@@ -24,36 +24,35 @@ public extension Endpoint where Response: Decodable {
     bearerToken: String? = nil
   ) -> AnyPublisher<Response, Error> {
     httpResponsePublisher(using: session, bearerToken: bearerToken)
-      .map(\.body)
+      .map(\.0)
       .eraseToAnyPublisher()
   }
 
-  /// Obtain a publisher that emits the decoded body together with HTTP
-  /// response header fields.
+  /// Obtain a publisher that emits the decoded body together with the HTTP
+  /// URL response.
   ///
   /// Same 2xx path as ``responsePublisher(using:bearerToken:)``. Non-2xx fails
-  /// with ``HTTPError``.
+  /// with ``HTTPError``. Read header fields with Foundation's
+  /// case-insensitive ``HTTPURLResponse/value(forHTTPHeaderField:)`` (iOS 13
+  /// / macOS 10.15, and Linux).
   ///
   /// - Parameters:
   ///   - session: The ``URLSession`` to use for the request. Defaults to the
   ///     shared session.
   ///   - bearerToken: An optional bearer token for the `Authorization`
   ///     header.
-  /// - Returns: A publisher that emits an ``HTTPResponse`` with the decoded
-  ///   body and header fields, or fails with ``HTTPError`` if the status code
-  ///   is non-2xx, ``URLError`` for transport failures, a decoding error if
-  ///   the response body cannot be decoded as the expected type, or any error
+  /// - Returns: A publisher that emits the decoded body and the
+  ///   ``HTTPURLResponse``, or fails with ``HTTPError`` if the status code is
+  ///   non-2xx, ``URLError`` for transport failures, a decoding error if the
+  ///   response body cannot be decoded as the expected type, or any error
   ///   thrown from ``httpBody()``.
   func httpResponsePublisher(
     using session: URLSession = .shared,
     bearerToken: String? = nil
-  ) -> AnyPublisher<HTTPResponse<Response>, Error> {
-    responseDataAndHTTPHeaderFieldsPublisher(using: session, bearerToken: bearerToken)
-      .tryMap { data, httpHeaderFields in
-        try HTTPResponse(
-          body: decoder.decode(Response.self, from: data),
-          httpHeaderFields: httpHeaderFields
-        )
+  ) -> AnyPublisher<(Response, HTTPURLResponse), Error> {
+    responseDataAndHTTPURLResponsePublisher(using: session, bearerToken: bearerToken)
+      .tryMap { data, httpResponse in
+        try (decoder.decode(Response.self, from: data), httpResponse)
       }
       .eraseToAnyPublisher()
   }
@@ -76,31 +75,31 @@ public extension Endpoint where Response == Data {
     bearerToken: String? = nil
   ) -> AnyPublisher<Data, Error> {
     httpResponsePublisher(using: session, bearerToken: bearerToken)
-      .map(\.body)
+      .map(\.0)
       .eraseToAnyPublisher()
   }
 
-  /// Obtain a publisher that emits the raw body together with HTTP response
-  /// header fields.
+  /// Obtain a publisher that emits the raw body together with the HTTP URL
+  /// response.
+  ///
+  /// Read header fields with Foundation's case-insensitive
+  /// ``HTTPURLResponse/value(forHTTPHeaderField:)`` (iOS 13 / macOS 10.15,
+  /// and Linux).
   ///
   /// - Parameters:
   ///   - session: The ``URLSession`` to use for the request. Defaults to the
   ///     shared session.
   ///   - bearerToken: An optional bearer token for the `Authorization`
   ///     header.
-  /// - Returns: A publisher that emits an ``HTTPResponse`` with the response
-  ///   body data and header fields, or fails with ``HTTPError`` if the status
-  ///   code is non-2xx, ``URLError`` for transport failures, or any error
-  ///   thrown from ``httpBody()``.
+  /// - Returns: A publisher that emits the response body data and the
+  ///   ``HTTPURLResponse``, or fails with ``HTTPError`` if the status code is
+  ///   non-2xx, ``URLError`` for transport failures, or any error thrown from
+  ///   ``httpBody()``.
   func httpResponsePublisher(
     using session: URLSession = .shared,
     bearerToken: String? = nil
-  ) -> AnyPublisher<HTTPResponse<Data>, Error> {
-    responseDataAndHTTPHeaderFieldsPublisher(using: session, bearerToken: bearerToken)
-      .map { data, httpHeaderFields in
-        HTTPResponse(body: data, httpHeaderFields: httpHeaderFields)
-      }
-      .eraseToAnyPublisher()
+  ) -> AnyPublisher<(Data, HTTPURLResponse), Error> {
+    responseDataAndHTTPURLResponsePublisher(using: session, bearerToken: bearerToken)
   }
 }
 
@@ -127,24 +126,28 @@ public extension Endpoint where Response == Void {
       .eraseToAnyPublisher()
   }
 
-  /// Obtain a publisher that emits HTTP response header fields.
+  /// Obtain a publisher that emits the HTTP URL response.
+  ///
+  /// Read header fields with Foundation's case-insensitive
+  /// ``HTTPURLResponse/value(forHTTPHeaderField:)`` (iOS 13 / macOS 10.15,
+  /// and Linux).
   ///
   /// - Parameters:
   ///   - session: The ``URLSession`` to use for the request. Defaults to the
   ///     shared session.
   ///   - bearerToken: An optional bearer token for the `Authorization`
   ///     header.
-  /// - Returns: A publisher that emits an ``HTTPResponse`` with an empty body
-  ///   and header fields, or fails with ``HTTPError`` if the status code is
+  /// - Returns: A publisher that emits an empty body and the
+  ///   ``HTTPURLResponse``, or fails with ``HTTPError`` if the status code is
   ///   non-2xx, ``URLError`` for transport failures, or any error thrown from
   ///   ``httpBody()``.
   func httpResponsePublisher(
     using session: URLSession = .shared,
     bearerToken: String? = nil
-  ) -> AnyPublisher<HTTPResponse<Void>, Error> {
-    responseDataAndHTTPHeaderFieldsPublisher(using: session, bearerToken: bearerToken)
-      .map { _, httpHeaderFields in
-        HTTPResponse(body: (), httpHeaderFields: httpHeaderFields)
+  ) -> AnyPublisher<(Void, HTTPURLResponse), Error> {
+    responseDataAndHTTPURLResponsePublisher(using: session, bearerToken: bearerToken)
+      .map { _, httpResponse in
+        ((), httpResponse)
       }
       .eraseToAnyPublisher()
   }
@@ -198,10 +201,10 @@ public extension TreatsNotFoundAsFalse {
 
 private extension Endpoint {
   /// Ordinary execute path as a publisher: 404 is an ``HTTPError``.
-  func responseDataAndHTTPHeaderFieldsPublisher(
+  func responseDataAndHTTPURLResponsePublisher(
     using session: URLSession,
     bearerToken: String?
-  ) -> AnyPublisher<(Data, [String: String]), Error> {
+  ) -> AnyPublisher<(Data, HTTPURLResponse), Error> {
     Deferred {
       Future<URLRequest, Error> { promise in
         do {
@@ -213,14 +216,14 @@ private extension Endpoint {
     }
     .flatMap { request in
       session.dataTaskPublisher(for: request)
-        .tryMap { data, response -> (Data, [String: String]) in
+        .tryMap { data, response -> (Data, HTTPURLResponse) in
           let httpResponse = try handleResponse(
             data: data,
             response: response,
             request: request,
             treatingNotFoundAsSuccess: false
           )
-          return (data, httpResponse.httpHeaderFields)
+          return (data, httpResponse)
         }
         .mapError { error in
           Logger.shared.logError(error)
